@@ -155,6 +155,7 @@ body {
   display: flex;
   width: max-content;
   animation: salesCarousel 32s linear infinite;
+  will-change: transform;
 }
 
 .sales-carousel-track img {
@@ -413,6 +414,53 @@ body {
   text-align: center;
   font-weight: 900;
   color: var(--text);
+}
+
+/* Cor personalizada do card (definida por brownie no admin) */
+.product-card.has-custom-color {
+  background: var(--card-bg);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.product-card.has-custom-color.is-dark-color .product-body h3 {
+  color: #fffaf1;
+}
+
+.product-card.has-custom-color.is-dark-color .product-body p {
+  color: rgba(255, 250, 241, 0.82);
+}
+
+.product-card.has-custom-color.is-dark-color .product-footer strong,
+.product-card.has-custom-color.is-dark-color .quantity-control button {
+  color: #ffd16b;
+}
+
+.product-card.has-custom-color.is-dark-color .quantity-control {
+  border-color: rgba(255, 209, 107, 0.34);
+  background: rgba(255, 250, 241, 0.1);
+}
+
+.product-card.has-custom-color.is-dark-color .quantity-control span {
+  color: #fffaf1;
+}
+
+.product-card.has-custom-color.is-light-color .product-body h3,
+.product-card.has-custom-color.is-light-color .quantity-control span {
+  color: var(--text);
+}
+
+.product-card.has-custom-color.is-light-color .product-body p {
+  color: var(--muted);
+}
+
+.product-card.has-custom-color.is-light-color .product-footer strong,
+.product-card.has-custom-color.is-light-color .quantity-control button {
+  color: var(--accent-deep);
+}
+
+.product-card.has-custom-color.is-light-color .quantity-control {
+  border-color: var(--line);
+  background: rgba(255, 250, 241, 0.7);
 }
 
 .order-card {
@@ -1064,6 +1112,7 @@ select:focus {
 }
 
 .site-editor-media {
+  align-self: start;
   overflow: hidden;
   border-radius: 18px;
   background: #2f160d;
@@ -1084,6 +1133,71 @@ select:focus {
 
 .site-editor-fields .full {
   grid-column: 1 / -1;
+}
+
+.site-order-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.site-order-control label {
+  flex: 0 1 180px;
+  min-width: 140px;
+}
+
+.site-order-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.site-order-buttons .ghost-button {
+  min-height: 42px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.site-color-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.site-color-control input[type="color"] {
+  width: 48px;
+  height: 42px;
+  flex: 0 0 48px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffaf1;
+  cursor: pointer;
+}
+
+.site-color-control input[data-site-field="cardColor"] {
+  flex: 1 1 120px;
+  min-width: 0;
+  text-transform: uppercase;
+}
+
+.site-color-control input.is-invalid {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(179, 60, 46, 0.14);
+}
+
+.site-color-control .ghost-button {
+  min-height: 42px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.site-order-buttons .ghost-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .remove-item {
@@ -1312,6 +1426,18 @@ th {
 
   .featured-product {
     flex-direction: column;
+  }
+
+  .site-order-control label {
+    flex: 1 1 100%;
+  }
+
+  .site-order-buttons {
+    width: 100%;
+  }
+
+  .site-order-buttons .ghost-button {
+    flex: 1 1 0;
   }
 
   .order-card,

@@ -126,6 +126,7 @@ const els = {
   salesPage: document.getElementById("sales-page"),
   productGrid: document.getElementById("product-grid"),
   salesHeroTitle: document.getElementById("sales-hero-title"),
+  salesCarouselTrack: document.getElementById("sales-carousel-track"),
   featuredProduct: document.getElementById("featured-product"),
   upcomingProducts: document.getElementById("upcoming-products"),
   orderSummary: document.getElementById("order-summary"),
@@ -162,12 +163,7 @@ const els = {
   salesSummary: document.getElementById("sales-summary"),
   addRecipeItem: document.getElementById("add-recipe-item"),
   recipeItemTemplate: document.getElementById("recipe-item-template"),
-  exportData: document.getElementById("export-data"),
-  exportExcel: document.getElementById("export-excel"),
-  importExcel: document.getElementById("import-excel"),
-  importData: document.getElementById("import-data"),
   monthFilter: document.getElementById("month-filter"),
-  resetData: document.getElementById("reset-data"),
 };
 
 init();
@@ -229,9 +225,34 @@ async function loadPublicSiteConfig() {
   }
 }
 
+function renderSalesCarousel(products) {
+  if (!els.salesCarouselTrack || products.length === 0) return;
+  const slides = products.map((product) => ({
+    image: product.image,
+    fallback: getProductFallbackImage(product),
+    name: product.name,
+  }));
+  // Repete as fotos até preencher telas largas e duplica o conjunto para o loop ficar contínuo.
+  const MIN_SLIDES = 6;
+  const baseSlides = [];
+  while (baseSlides.length < MIN_SLIDES) baseSlides.push(...slides);
+  const renderSlide = (slide, index, hidden) => `
+    <img src="${escapeAttribute(slide.image)}" alt="${hidden || index >= slides.length ? "" : `Brownie ${escapeAttribute(slide.name)}`}"${hidden || index >= slides.length ? ' aria-hidden="true"' : ""} loading="eager" draggable="false" onerror="this.onerror=null; this.src='${escapeAttribute(slide.fallback)}';" />
+  `;
+  const signature = baseSlides.map((slide) => slide.image).join("|");
+  if (els.salesCarouselTrack.dataset.signature === signature) return;
+  els.salesCarouselTrack.dataset.signature = signature;
+  els.salesCarouselTrack.innerHTML = [
+    ...baseSlides.map((slide, index) => renderSlide(slide, index, false)),
+    ...baseSlides.map((slide, index) => renderSlide(slide, index, true)),
+  ].join("");
+  els.salesCarouselTrack.style.animationDuration = `${baseSlides.length * 6}s`;
+}
+
 function renderSaleProducts() {
   const products = getActiveSaleProducts();
   els.salesHeroTitle.textContent = getSiteConfig().heroTitle;
+  renderSalesCarousel(products);
   if (products.length === 0) {
     els.productGrid.innerHTML = emptyState("Cardápio em atualização. Volte em breve.");
     return;
@@ -240,8 +261,11 @@ function renderSaleProducts() {
   els.productGrid.innerHTML = products.map((product) => {
     const isFeaturedTag = String(product.tag || "").toLowerCase().includes("destaque");
     const fallbackImage = getProductFallbackImage(product);
+    const cardColor = normalizeHexColor(product.cardColor);
+    const colorClass = cardColor ? ` has-custom-color ${isDarkColor(cardColor) ? "is-dark-color" : "is-light-color"}` : "";
+    const colorStyle = cardColor ? ` style="--card-bg: ${cardColor}"` : "";
     return `
-    <article class="product-card${isFeaturedTag ? " product-card-featured" : ""}">
+    <article class="product-card${isFeaturedTag ? " product-card-featured" : ""}${colorClass}"${colorStyle}>
       <div class="product-media">
         <img src="${escapeAttribute(product.image)}" alt="Brownie ${escapeAttribute(product.name)}" onerror="this.onerror=null; this.src='${escapeAttribute(fallbackImage)}';" />
         <span>${product.tag}</span>
@@ -416,25 +440,33 @@ function normalizeState(nextState) {
 function normalizeSiteConfig(config) {
   const savedProducts = Array.isArray(config?.products) ? config.products : [];
   const productById = new Map(savedProducts.map((product) => [product.id, product]));
-  const baseProducts = defaultSiteConfig.products.map((fallback) => {
+  const baseProductById = new Map(defaultSiteConfig.products.map((fallback) => {
     const saved = productById.get(fallback.id) || {};
-    return normalizeSiteProduct({
+    return [fallback.id, normalizeSiteProduct({
       ...fallback,
       name: String(saved.name || fallback.name).trim(),
       price: Number(saved.price ?? fallback.price) || 0,
       image: String(saved.image || fallback.image).trim(),
       description: String(saved.description || fallback.description).trim(),
       tag: String(saved.tag || fallback.tag).trim(),
+      cardColor: saved.cardColor,
       active: saved.active !== false,
       custom: false,
-    }, fallback);
+    }, fallback)];
+  }));
+  // A ordem do array salvo define a ordem de exibição no site.
+  const products = [];
+  const usedIds = new Set();
+  savedProducts.forEach((saved) => {
+    if (!saved?.id || usedIds.has(saved.id)) return;
+    const product = baseProductById.get(saved.id) || normalizeSiteProduct(saved);
+    if (!product) return;
+    usedIds.add(product.id);
+    products.push(product);
   });
-  const defaultIds = new Set(defaultSiteConfig.products.map((product) => product.id));
-  const customProducts = savedProducts
-    .filter((product) => product?.id && !defaultIds.has(product.id))
-    .map((product) => normalizeSiteProduct(product))
-    .filter(Boolean);
-  const products = [...baseProducts, ...customProducts];
+  baseProductById.forEach((product, id) => {
+    if (!usedIds.has(id)) products.push(product);
+  });
 
   const productIds = new Set(products.map((product) => product.id));
   const featuredProductId = productIds.has(config?.featuredProductId) ? config.featuredProductId : "";
@@ -461,9 +493,26 @@ function normalizeSiteProduct(product, fallback = null) {
     image,
     description,
     tag: String(product?.tag || fallback?.tag || "Novo").trim(),
+    cardColor: normalizeHexColor(product?.cardColor),
     active: product?.active !== false,
     custom: product?.custom === true || !fallback,
   };
+}
+
+// Aceita "#5f1d27" ou "5f1d27". Retorna "" quando vazio ou inválido (cor padrão).
+function normalizeHexColor(value) {
+  const raw = String(value || "").trim().replace(/^#/, "").toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(raw)) return `#${raw}`;
+  return "";
+}
+
+function isDarkColor(hex) {
+  const value = normalizeHexColor(hex);
+  if (!value) return false;
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(value.slice(start, start + 2), 16) / 255);
+  const toLinear = (channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return luminance < 0.35;
 }
 
 function createProductId(name, products = getSiteConfig().products) {
@@ -715,14 +764,13 @@ function bindForms() {
   els.siteProductEditor.addEventListener("input", handleSiteProductInput);
   els.siteProductEditor.addEventListener("change", handleSiteProductInput);
   els.siteProductEditor.addEventListener("change", handleSiteProductImageUpload);
+  els.siteProductEditor.addEventListener("change", handleSiteProductOrderChange);
+  els.siteProductEditor.addEventListener("click", handleSiteProductMoveClick);
+  els.siteProductEditor.addEventListener("input", handleSiteProductColorPicker);
+  els.siteProductEditor.addEventListener("click", handleSiteProductColorReset);
   els.upcomingProductForm.addEventListener("submit", handleUpcomingProductSubmit);
   els.addRecipeItem.addEventListener("click", () => appendRecipeItem());
-  els.exportData.addEventListener("click", exportData);
-  els.exportExcel.addEventListener("click", exportExcel);
-  els.importExcel.addEventListener("change", importExcelFile);
-  els.importData.addEventListener("change", importData);
   els.monthFilter.addEventListener("change", handleMonthFilterChange);
-  els.resetData.addEventListener("click", resetData);
   document.addEventListener("click", handlePaginationClick);
 }
 
@@ -1479,12 +1527,25 @@ function renderSiteConfigEditor() {
   ].join("");
   els.siteCopyForm.featuredProductId.value = config.featuredProductId;
 
-  els.siteProductEditor.innerHTML = config.products.map((product) => `
+  const total = config.products.length;
+  els.siteProductEditor.innerHTML = config.products.map((product, index) => `
     <article class="site-editor-card" data-product-id="${product.id}">
       <div class="site-editor-media">
         <img src="${escapeAttribute(product.image)}" alt="${escapeAttribute(product.name)}" onerror="this.onerror=null; this.src='${escapeAttribute(getProductFallbackImage(product))}';" />
       </div>
       <div class="site-editor-fields">
+        <div class="full site-order-control">
+          <label>
+            Posição no site
+            <select data-site-order aria-label="Posição de ${escapeAttribute(product.name)} no site">
+              ${Array.from({ length: total }, (_, position) => `<option value="${position}"${position === index ? " selected" : ""}>${position + 1}º</option>`).join("")}
+            </select>
+          </label>
+          <div class="site-order-buttons">
+            <button type="button" class="ghost-button" data-site-move="-1"${index === 0 ? " disabled" : ""} aria-label="Mover ${escapeAttribute(product.name)} para cima">↑ Subir</button>
+            <button type="button" class="ghost-button" data-site-move="1"${index === total - 1 ? " disabled" : ""} aria-label="Mover ${escapeAttribute(product.name)} para baixo">↓ Descer</button>
+          </div>
+        </div>
         <label>
           Exibir no site
           <select data-site-field="active">
@@ -1503,6 +1564,15 @@ function renderSiteConfigEditor() {
         <label>
           Etiqueta
           <input data-site-field="tag" value="${escapeAttribute(product.tag)}" />
+        </label>
+        <label class="full">
+          Cor do card
+          <span class="site-color-control">
+            <input type="color" data-site-color-picker value="${product.cardColor || "#fffcf7"}" aria-label="Escolher cor do card de ${escapeAttribute(product.name)}" />
+            <input data-site-field="cardColor" value="${escapeAttribute((product.cardColor || "").toUpperCase())}" placeholder="Ex.: #5F1D27" maxlength="7" spellcheck="false" autocomplete="off" />
+            <button type="button" class="ghost-button" data-site-color-reset${product.cardColor ? "" : " disabled"}>Cor padrão</button>
+          </span>
+          <span class="field-hint">Escolha no quadrado ou digite o hexadecimal. Deixe vazio para usar a cor padrão.</span>
         </label>
         <label class="full">
           Descrição
@@ -1643,6 +1713,70 @@ function handleSiteProductInput(event) {
   });
   state.siteConfig = { ...config, products };
   saveSiteConfig({ renderEditor: false });
+
+  if (field === "cardColor") {
+    const color = normalizeHexColor(event.target.value);
+    const control = event.target.parentElement;
+    const isInvalid = event.target.value.trim() !== "" && !color;
+    event.target.setCustomValidity(isInvalid ? "Use um hexadecimal como #5F1D27." : "");
+    event.target.classList.toggle("is-invalid", isInvalid);
+    if (color) control.querySelector("[data-site-color-picker]").value = color;
+    control.querySelector("[data-site-color-reset]").disabled = !color;
+  }
+}
+
+function handleSiteProductColorPicker(event) {
+  const picker = event.target.closest("[data-site-color-picker]");
+  if (!picker) return;
+  const textInput = picker.parentElement.querySelector('[data-site-field="cardColor"]');
+  textInput.value = picker.value.toUpperCase();
+  textInput.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function handleSiteProductColorReset(event) {
+  const button = event.target.closest("[data-site-color-reset]");
+  if (!button) return;
+  const productId = button.closest("[data-product-id]")?.dataset.productId;
+  const config = getSiteConfig();
+  state.siteConfig = {
+    ...config,
+    products: config.products.map((product) => (product.id === productId ? { ...product, cardColor: "" } : product)),
+  };
+  const saved = await saveSiteConfig({ immediate: true });
+  showSiteConfigStatus(saved ? "Card voltou para a cor padrão." : "Não foi possível salvar agora.", saved ? "success" : "error");
+}
+
+function handleSiteProductOrderChange(event) {
+  const select = event.target.closest("[data-site-order]");
+  if (!select) return;
+  const productId = select.closest("[data-product-id]")?.dataset.productId;
+  moveSiteProduct(productId, Number(select.value));
+}
+
+function handleSiteProductMoveClick(event) {
+  const button = event.target.closest("[data-site-move]");
+  if (!button) return;
+  const productId = button.closest("[data-product-id]")?.dataset.productId;
+  const products = getSiteConfig().products;
+  const currentIndex = products.findIndex((product) => product.id === productId);
+  if (currentIndex < 0) return;
+  moveSiteProduct(productId, currentIndex + Number(button.dataset.siteMove));
+}
+
+async function moveSiteProduct(productId, targetIndex) {
+  const config = getSiteConfig();
+  const products = [...config.products];
+  const currentIndex = products.findIndex((product) => product.id === productId);
+  if (currentIndex < 0) return;
+  const nextIndex = Math.max(0, Math.min(products.length - 1, targetIndex));
+  if (nextIndex === currentIndex) return;
+  const [moved] = products.splice(currentIndex, 1);
+  products.splice(nextIndex, 0, moved);
+  state.siteConfig = { ...config, products };
+  const saved = await saveSiteConfig({ immediate: true });
+  showSiteConfigStatus(saved ? "Ordem do cardápio atualizada." : "Não foi possível salvar a nova ordem agora.", saved ? "success" : "error");
+  const card = els.siteProductEditor.querySelector(`[data-product-id="${CSS.escape(productId)}"]`);
+  card?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 async function handleSiteProductImageUpload(event) {
@@ -1977,355 +2111,12 @@ function renderKpis() {
   document.getElementById("kpi-balance").textContent = formatCurrency(income - expense);
 }
 
-function exportData() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "brownie-da-keise-dados.json";
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
-function exportExcel() {
-  const inventory = getInventorySnapshot();
-  const financeRows = buildFinanceRows();
-  const recipeRows = state.recipes.map((recipe) => ({
-    recipe,
-    unitCost: recipeUnitCost(recipe),
-  }));
-
-  const workbook = [
-    '<?xml version="1.0"?>',
-    '<?mso-application progid="Excel.Sheet"?>',
-    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"',
-    ' xmlns:o="urn:schemas-microsoft-com:office:office"',
-    ' xmlns:x="urn:schemas-microsoft-com:office:excel"',
-    ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"',
-    ' xmlns:html="http://www.w3.org/TR/REC-html40">',
-    createWorksheetXml("Insumos", [
-      ["Insumo", "Unidade", "Embalagem", "Custo Embalagem", "Observacao"],
-      ...state.ingredients.map((ingredient) => [
-        ingredient.name,
-        ingredient.unit,
-        ingredient.packageQuantity,
-        ingredient.packageCost,
-        ingredient.notes || "",
-      ]),
-    ]),
-    createWorksheetXml("Sabores", [
-      ["Sabor", "Rendimento", "Preco Venda", "Custo Unitario", "Itens", "Observacao"],
-      ...recipeRows.map(({ recipe, unitCost }) => [
-        recipe.name,
-        recipe.yield,
-        recipe.salePrice || 0,
-        unitCost,
-        recipe.items
-          .map((item) => {
-            const ingredient = getIngredientById(item.ingredientId);
-            return ingredient ? `${ingredient.name}: ${formatNumber(item.quantity)} ${ingredient.unit}` : "";
-          })
-          .filter(Boolean)
-          .join(" | "),
-        recipe.notes || "",
-      ]),
-    ]),
-    createWorksheetXml("Estoque", [
-      ["Insumo", "Entradas", "Saidas Manuais", "Saidas por Venda", "Saldo Atual", "Unidade"],
-      ...inventory.map((row) => [
-        row.ingredient.name,
-        row.entries,
-        row.exitsManual,
-        row.exitsSales,
-        row.current,
-        row.ingredient.unit,
-      ]),
-    ]),
-    createWorksheetXml("Movimentos", [
-      ["Data", "Insumo", "Tipo", "Quantidade", "Valor", "Observacao"],
-      ...state.movements.map((movement) => {
-        const ingredient = getIngredientById(movement.ingredientId);
-        return [
-          formatDate(movement.date),
-          ingredient?.name || "-",
-          movement.type === "entry" ? "Entrada" : "Saída manual",
-          movement.quantity,
-          movement.amount || 0,
-          movement.notes || "",
-        ];
-      }),
-    ]),
-    createWorksheetXml("Vendas", [
-      ["Data", "Sabor", "Quantidade", "Receita", "Custo Estimado", "Observacao"],
-      ...state.sales.map((sale) => {
-        const recipe = state.recipes.find((item) => item.id === sale.recipeId);
-        const unitCost = recipe ? recipeUnitCost(recipe) : 0;
-        return [
-          formatDate(sale.date),
-          recipe?.name || "-",
-          sale.quantity,
-          sale.amount,
-          unitCost * sale.quantity,
-          sale.notes || "",
-        ];
-      }),
-    ]),
-    createWorksheetXml("Financeiro", [
-      ["Data", "Tipo", "Descricao", "Valor"],
-      ...financeRows.map((row) => [formatDate(row.date), row.type, row.description, row.amount]),
-    ]),
-    "</Workbook>",
-  ].join("");
-
-  const blob = new Blob([workbook], { type: "application/vnd.ms-excel;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "brownie-da-keise-export.xls";
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
-function createWorksheetXml(name, rows) {
-  const cells = rows
-    .map(
-      (row) => `
-        <Row>
-          ${row
-            .map((value) => {
-              const text = value ?? "";
-              const numericValue = typeof text === "number" ? text : Number(String(text).replace(",", "."));
-              const isNumeric = text !== "" && Number.isFinite(numericValue) && !/[A-Za-z]/.test(String(text));
-              const type = isNumeric ? "Number" : "String";
-              const output = isNumeric ? String(numericValue) : escapeXml(String(text));
-              return `<Cell><Data ss:Type="${type}">${output}</Data></Cell>`;
-            })
-            .join("")}
-        </Row>
-      `,
-    )
-    .join("");
-
-  return `<Worksheet ss:Name="${escapeXml(name)}"><Table>${cells}</Table></Worksheet>`;
-}
-
-function escapeXml(value) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
-
-function importExcelFile(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const xml = String(reader.result || "");
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(xml, "application/xml");
-      if (doc.querySelector("parsererror")) throw new Error("invalid_xml");
-      importWorkbookData(doc);
-      saveState();
-      renderAll();
-      alert("Dados importados do Excel com sucesso.");
-    } catch {
-      alert("Não consegui importar esse Excel. Use o arquivo exportado pelo próprio sistema.");
-    } finally {
-      event.target.value = "";
-    }
-  };
-  reader.readAsText(file);
-}
-
-function importWorkbookData(doc) {
-  const ingredientsRows = readWorksheetRows(doc, "Insumos");
-  const recipesRows = readWorksheetRows(doc, "Sabores");
-  const movementsRows = readWorksheetRows(doc, "Movimentos");
-  const salesRows = readWorksheetRows(doc, "Vendas");
-
-  const importedIngredients = ingredientsRows.slice(1).filter((row) => row.some(Boolean)).map((row) => ({
-    id: crypto.randomUUID(),
-    name: row[0] || "",
-    unit: row[1] || "g",
-    packageQuantity: Number(row[2] || 0),
-    packageCost: Number(row[3] || 0),
-    notes: row[4] || "",
-  }));
-
-  const ingredientByName = new Map();
-  importedIngredients.forEach((ingredient) => {
-    if (ingredient.name) ingredientByName.set(normalizeText(ingredient.name), ingredient);
-  });
-
-  const importedRecipes = recipesRows
-    .slice(1)
-    .filter((row) => row.some(Boolean))
-    .map((row) => {
-      const items = parseRecipeItems(row[4], ingredientByName);
-      return {
-        id: crypto.randomUUID(),
-        name: row[0] || "Sabor importado",
-        yield: Number(row[1] || 12),
-        salePrice: Number(row[2] || 0),
-        notes: row[5] || "",
-        items,
-      };
-    });
-
-  const recipeByName = new Map();
-  importedRecipes.forEach((recipe) => {
-    recipeByName.set(normalizeText(recipe.name), recipe);
-  });
-
-  const importedMovements = movementsRows
-    .slice(1)
-    .filter((row) => row.some(Boolean))
-    .map((row) => {
-      const ingredient = ingredientByName.get(normalizeText(row[1] || ""));
-      if (!ingredient) return null;
-      return {
-        id: crypto.randomUUID(),
-        date: parseImportedDate(row[0]),
-        ingredientId: ingredient.id,
-        type: normalizeText(row[2]) === "entrada" ? "entry" : "exit",
-        quantity: Number(row[3] || 0),
-        amount: Number(row[4] || 0),
-        notes: row[5] || "",
-      };
-    })
-    .filter(Boolean);
-
-  const importedSales = salesRows
-    .slice(1)
-    .filter((row) => row.some(Boolean))
-    .map((row) => {
-      const recipe = recipeByName.get(normalizeText(row[1] || ""));
-      if (!recipe) return null;
-      return {
-        id: crypto.randomUUID(),
-        date: parseImportedDate(row[0]),
-        recipeId: recipe.id,
-        quantity: Number(row[2] || 0),
-        amount: Number(row[3] || 0),
-        notes: row[5] || "",
-      };
-    })
-    .filter(Boolean);
-
-  if (
-    importedIngredients.length === 0
-    && importedRecipes.length === 0
-    && importedMovements.length === 0
-    && importedSales.length === 0
-  ) {
-    throw new Error("empty_import");
-  }
-
-  state.ingredients = importedIngredients;
-  state.recipes = importedRecipes;
-  state.movements = importedMovements;
-  state.sales = importedSales;
-}
-
-function readWorksheetRows(doc, worksheetName) {
-  const worksheets = Array.from(doc.getElementsByTagName("Worksheet"));
-  const worksheet = worksheets.find((node) => getWorksheetName(node) === worksheetName);
-  if (!worksheet) return [];
-
-  return Array.from(worksheet.getElementsByTagName("Row")).map((row) =>
-    Array.from(row.getElementsByTagName("Cell")).map((cell) => {
-      const data = cell.getElementsByTagName("Data")[0];
-      return data?.textContent?.trim() || "";
-    }),
-  );
-}
-
-function getWorksheetName(node) {
-  return (
-    node.getAttribute("ss:Name")
-    || node.getAttribute("Name")
-    || node.getAttributeNS("urn:schemas-microsoft-com:office:spreadsheet", "Name")
-    || ""
-  );
-}
-
-function parseRecipeItems(text, ingredientByName) {
-  if (!text) return [];
-  return text
-    .split(" | ")
-    .map((part) => {
-      const separator = part.indexOf(": ");
-      if (separator === -1) return null;
-      const name = part.slice(0, separator).trim();
-      const quantityText = part.slice(separator + 2).trim();
-      const match = quantityText.match(/^([\d.,]+)\s*(.*)$/);
-      if (!match) return null;
-      const ingredient = ingredientByName.get(normalizeText(name));
-      if (!ingredient) return null;
-      return {
-        ingredientId: ingredient.id,
-        quantity: Number(match[1].replace(",", ".")) || 0,
-      };
-    })
-    .filter((item) => item && item.quantity > 0);
-}
-
-function parseImportedDate(value) {
-  if (!value) return new Date().toISOString().slice(0, 10);
-  const brMatch = String(value).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
-  const isoMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (isoMatch) return value;
-  return new Date().toISOString().slice(0, 10);
-}
-
 function normalizeText(value) {
   return String(value || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
-}
-
-function importData(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(reader.result);
-      state.ingredients = parsed.ingredients || [];
-      state.recipes = parsed.recipes || [];
-      state.movements = parsed.movements || [];
-      state.sales = parsed.sales || [];
-      state.siteConfig = normalizeSiteConfig(parsed.siteConfig);
-      saveState();
-      renderAll();
-    } catch {
-      alert("Não consegui importar esse arquivo.");
-    } finally {
-      event.target.value = "";
-    }
-  };
-  reader.readAsText(file);
-}
-
-function resetData() {
-  const confirmed = window.confirm("Isso vai apagar os dados salvos neste navegador. Deseja continuar?");
-  if (!confirmed) return;
-  state.ingredients = structuredClone(seedState.ingredients);
-  state.recipes = [];
-  state.movements = [];
-  state.sales = [];
-  state.siteConfig = structuredClone(defaultSiteConfig);
-  ensureSampleRecipes();
-  saveState();
-  renderAll();
 }
 
 function actionButtons(type, id) {
