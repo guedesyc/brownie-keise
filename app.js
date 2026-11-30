@@ -126,8 +126,10 @@ const els = {
   salesPage: document.getElementById("sales-page"),
   productGrid: document.getElementById("product-grid"),
   salesHeroTitle: document.getElementById("sales-hero-title"),
-  salesCarouselTrack: document.getElementById("sales-carousel-track"),
+  featuredSection: document.getElementById("featured-section"),
   featuredProduct: document.getElementById("featured-product"),
+  menuEyebrow: document.getElementById("menu-eyebrow"),
+  orderCount: document.getElementById("order-count"),
   upcomingProducts: document.getElementById("upcoming-products"),
   orderSummary: document.getElementById("order-summary"),
   orderTotal: document.getElementById("order-total"),
@@ -225,102 +227,183 @@ async function loadPublicSiteConfig() {
   }
 }
 
-function renderSalesCarousel(products) {
-  if (!els.salesCarouselTrack || products.length === 0) return;
-  const slides = products.map((product) => ({
-    image: product.image,
-    fallback: getProductFallbackImage(product),
-    name: product.name,
-  }));
-  // Repete as fotos até preencher telas largas e duplica o conjunto para o loop ficar contínuo.
-  const MIN_SLIDES = 6;
-  const baseSlides = [];
-  while (baseSlides.length < MIN_SLIDES) baseSlides.push(...slides);
-  const renderSlide = (slide, index, hidden) => `
-    <img src="${escapeAttribute(slide.image)}" alt="${hidden || index >= slides.length ? "" : `Brownie ${escapeAttribute(slide.name)}`}"${hidden || index >= slides.length ? ' aria-hidden="true"' : ""} loading="eager" draggable="false" onerror="this.onerror=null; this.src='${escapeAttribute(slide.fallback)}';" />
+const PHOTO_SLIDE_INTERVAL = 3000;
+const PHOTO_SLIDE_DURATION = 700; // igual à transição .sp-slider-track no CSS
+let photoSliderTimer = null;
+
+function escapeHtml(value) {
+  return escapeAttribute(value).replace(/'/g, "&#39;");
+}
+
+function getFeaturedSaleProduct(products = getActiveSaleProducts()) {
+  const featuredId = getSiteConfig().featuredProductId;
+  return products.find((product) => product.id === featuredId) || null;
+}
+
+// Cor do card: a escolhida no admin; sem cor, etiqueta com "destaque" usa o vinho da marca.
+function getProductColorAttributes(product) {
+  const isFeaturedTag = String(product.tag || "").toLowerCase().includes("destaque");
+  const color = normalizeHexColor(product.cardColor) || (isFeaturedTag ? "#5f1d27" : "");
+  if (!color) return { className: "", style: "" };
+  return {
+    className: ` has-custom-color ${isDarkColor(color) ? "is-dark-color" : "is-light-color"}`,
+    style: ` style="--card-bg: ${color}"`,
+  };
+}
+
+// Fotos que deslizam para o lado a cada 3s (uma foto só = imagem parada).
+function renderPhotoSlider(images, altText, fallbackImage, extraClass = "") {
+  const list = images.filter(Boolean);
+  const fallback = escapeAttribute(fallbackImage || list[0] || "");
+  const img = (src, index) => `<img src="${escapeAttribute(src)}" alt="${index === 0 ? escapeAttribute(altText) : ""}"${index === 0 ? "" : ' aria-hidden="true"'} loading="lazy" draggable="false" onerror="this.onerror=null; this.src='${fallback}';" />`;
+  if (list.length <= 1) {
+    return `<div class="sp-slider${extraClass}">${img(list[0] || fallbackImage, 0)}</div>`;
+  }
+  return `
+    <div class="sp-slider is-multi${extraClass}" data-slider data-index="0" data-count="${list.length}">
+      <div class="sp-slider-track">${[...list, list[0]].map(img).join("")}</div>
+      <div class="sp-slider-dots" aria-hidden="true">${list.map((_, index) => `<i${index === 0 ? ' class="on"' : ""}></i>`).join("")}</div>
+    </div>
   `;
-  const signature = baseSlides.map((slide) => slide.image).join("|");
-  if (els.salesCarouselTrack.dataset.signature === signature) return;
-  els.salesCarouselTrack.dataset.signature = signature;
-  els.salesCarouselTrack.innerHTML = [
-    ...baseSlides.map((slide, index) => renderSlide(slide, index, false)),
-    ...baseSlides.map((slide, index) => renderSlide(slide, index, true)),
-  ].join("");
-  els.salesCarouselTrack.style.animationDuration = `${baseSlides.length * 6}s`;
+}
+
+function advancePhotoSliders() {
+  if (document.hidden || els.salesPage.hidden) return;
+  document.querySelectorAll("[data-slider]").forEach((slider) => {
+    const track = slider.querySelector(".sp-slider-track");
+    const count = Number(slider.dataset.count) || 0;
+    if (!track || count < 2) return;
+    let current = Number(slider.dataset.index) || 0;
+    if (current >= count) {
+      // Segurança: se ficou parado na cópia, volta ao início sem animação antes de seguir.
+      snapSliderToStart(slider, track);
+      current = 0;
+    }
+    const next = current + 1;
+    slider.dataset.index = String(next);
+    track.style.transition = "";
+    track.style.transform = `translateX(-${next * 100}%)`;
+    slider.querySelectorAll(".sp-slider-dots i").forEach((dot, index) => dot.classList.toggle("on", index === next % count));
+    if (next >= count) {
+      // Chegou na cópia da primeira foto: depois do deslize, volta ao início sem animação (loop contínuo).
+      window.setTimeout(() => snapSliderToStart(slider, track), PHOTO_SLIDE_DURATION + 60);
+    }
+  });
+}
+
+function snapSliderToStart(slider, track) {
+  track.style.transition = "none";
+  track.style.transform = "translateX(0)";
+  void track.offsetWidth;
+  track.style.transition = "";
+  slider.dataset.index = "0";
+}
+
+function startPhotoSliders() {
+  if (photoSliderTimer) return;
+  photoSliderTimer = window.setInterval(advancePhotoSliders, PHOTO_SLIDE_INTERVAL);
+}
+
+function renderHeroPhotos(products) {
+  const heroA = document.getElementById("hero-photo-a");
+  const heroB = document.getElementById("hero-photo-b");
+  if (!heroA || !heroB) return;
+  const photos = products.map((product) => product.image).filter(Boolean);
+  if (photos.length === 0) photos.push("./assets/produtos/tradicional-hero.png");
+  // A foto de trás começa uma posição à frente, para as duas nunca mostrarem a mesma.
+  const rotated = photos.length > 1 ? [...photos.slice(1), photos[0]] : photos;
+  const signature = photos.join("|");
+  if (heroA.dataset.signature === signature) return;
+  heroA.dataset.signature = signature;
+  heroA.innerHTML = renderPhotoSlider(rotated, "Brownies da Brownie da Keise", rotated[0]);
+  heroB.innerHTML = renderPhotoSlider(photos, "", photos[0]);
+}
+
+function renderQuantityControl(product) {
+  return `
+    <div class="sp-qty" aria-label="Quantidade de ${escapeAttribute(product.name)}">
+      <button type="button" data-cart-action="decrease" data-product-id="${escapeAttribute(product.id)}" aria-label="Remover ${escapeAttribute(product.name)}">−</button>
+      <span id="qty-${escapeAttribute(product.id)}">${saleCart.get(product.id) || 0}</span>
+      <button type="button" data-cart-action="increase" data-product-id="${escapeAttribute(product.id)}" aria-label="Adicionar ${escapeAttribute(product.name)}">+</button>
+    </div>
+  `;
 }
 
 function renderSaleProducts() {
   const products = getActiveSaleProducts();
+  const featured = getFeaturedSaleProduct(products);
+  const menuProducts = products.filter((product) => product !== featured);
   els.salesHeroTitle.textContent = getSiteConfig().heroTitle;
-  renderSalesCarousel(products);
-  if (products.length === 0) {
-    els.productGrid.innerHTML = emptyState("Cardápio em atualização. Volte em breve.");
-    return;
+  renderHeroPhotos(products);
+
+  if (els.menuEyebrow) els.menuEyebrow.textContent = featured ? "02 · Cardápio" : "Cardápio";
+
+  if (menuProducts.length === 0) {
+    els.productGrid.innerHTML = featured ? "" : emptyState("Cardápio em atualização. Volte em breve.");
+  } else {
+    els.productGrid.innerHTML = menuProducts.map((product, index) => {
+      const color = getProductColorAttributes(product);
+      return `
+        <article class="sp-item${color.className}"${color.style}>
+          <div class="sp-thumb">${renderPhotoSlider(product.images, `Brownie ${product.name}`, getProductFallbackImage(product))}</div>
+          <div class="sp-item-body">
+            <span class="sp-n">${String(index + 1).padStart(2, "0")} · ${escapeHtml(product.tag)}</span>
+            <h3>${escapeHtml(product.name)}</h3>
+            <p>${escapeHtml(product.description)}</p>
+            <div class="sp-row">
+              <strong class="sp-price">${formatCurrency(product.price)}</strong>
+              ${renderQuantityControl(product)}
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
   }
 
-  els.productGrid.innerHTML = products.map((product) => {
-    const isFeaturedTag = String(product.tag || "").toLowerCase().includes("destaque");
-    const fallbackImage = getProductFallbackImage(product);
-    const cardColor = normalizeHexColor(product.cardColor);
-    const colorClass = cardColor ? ` has-custom-color ${isDarkColor(cardColor) ? "is-dark-color" : "is-light-color"}` : "";
-    const colorStyle = cardColor ? ` style="--card-bg: ${cardColor}"` : "";
-    return `
-    <article class="product-card${isFeaturedTag ? " product-card-featured" : ""}${colorClass}"${colorStyle}>
-      <div class="product-media">
-        <img src="${escapeAttribute(product.image)}" alt="Brownie ${escapeAttribute(product.name)}" onerror="this.onerror=null; this.src='${escapeAttribute(fallbackImage)}';" />
-        <span>${product.tag}</span>
-      </div>
-      <div class="product-body">
-        <div>
-          <h3>${product.name}</h3>
-          <p>${product.description}</p>
-        </div>
-        <div class="product-footer">
-          <strong>${formatCurrency(product.price)}</strong>
-          <div class="quantity-control" aria-label="Quantidade de ${product.name}">
-            <button type="button" data-cart-action="decrease" data-product-id="${product.id}">−</button>
-            <span id="qty-${product.id}">0</span>
-            <button type="button" data-cart-action="increase" data-product-id="${product.id}">+</button>
-          </div>
-        </div>
-      </div>
-    </article>
-  `;
-  }).join("");
+  startPhotoSliders();
 }
 
 function renderSiteHighlights() {
   const config = getSiteConfig();
-  const featured = config.products.find((product) => product.id === config.featuredProductId && product.active !== false);
+  const featured = getFeaturedSaleProduct();
 
   if (featured) {
-    els.featuredProduct.hidden = false;
+    const color = normalizeHexColor(featured.cardColor);
+    els.featuredSection.hidden = false;
+    els.featuredSection.classList.toggle("has-custom-color", Boolean(color));
+    els.featuredSection.classList.toggle("is-light-color", Boolean(color) && !isDarkColor(color));
+    if (color) els.featuredSection.style.setProperty("--card-bg", color);
+    else els.featuredSection.style.removeProperty("--card-bg");
     els.featuredProduct.innerHTML = `
-      <div>
-        <span>Destaque do mês</span>
-        <h3>${featured.name}</h3>
-        <p>${featured.description}</p>
+      <div class="sp-feat-media">
+        ${renderPhotoSlider(featured.images, `Brownie ${featured.name}`, getProductFallbackImage(featured))}
+        <span class="sp-feat-badge">★ ${escapeHtml(featured.tag || "Destaque do mês")}</span>
       </div>
-      <strong>${formatCurrency(featured.price)}</strong>
+      <div class="sp-feat-body">
+        <h3>${escapeHtml(featured.name)}</h3>
+        <p>${escapeHtml(featured.description)}</p>
+        <div class="sp-row">
+          <strong class="sp-price">${formatCurrency(featured.price)}</strong>
+          ${renderQuantityControl(featured)}
+        </div>
+      </div>
     `;
   } else {
-    els.featuredProduct.hidden = true;
+    els.featuredSection.hidden = true;
     els.featuredProduct.innerHTML = "";
   }
 
   if (config.upcomingProducts.length > 0) {
     els.upcomingProducts.hidden = false;
     els.upcomingProducts.innerHTML = `
-      <div class="sales-section-title compact">
-        <p class="eyebrow">Em breve</p>
-        <h2>Próximos brownies</h2>
-      </div>
-      <div class="upcoming-grid">
+      <p class="sp-eyebrow">Em breve</p>
+      <h3 class="sp-h3">Próximos <i>brownies</i></h3>
+      <div class="sp-upcoming-grid">
         ${config.upcomingProducts.map((product) => `
           <article>
-            <strong>${product.name}</strong>
-            ${product.eta ? `<span>${product.eta}</span>` : ""}
-            ${product.description ? `<p>${product.description}</p>` : ""}
+            <strong>${escapeHtml(product.name)}</strong>
+            ${product.eta ? `<span>${escapeHtml(product.eta)}</span>` : ""}
+            ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}
           </article>
         `).join("")}
       </div>
@@ -329,6 +412,8 @@ function renderSiteHighlights() {
     els.upcomingProducts.hidden = true;
     els.upcomingProducts.innerHTML = "";
   }
+
+  startPhotoSliders();
 }
 
 function handleProductClick(event) {
@@ -361,9 +446,15 @@ function updateOrderSummary() {
   });
 
   els.orderSummary.textContent = itemCount === 0
-    ? "Nenhum brownie selecionado"
+    ? "Seu pedido"
     : `${itemCount} ${itemCount === 1 ? "brownie selecionado" : "brownies selecionados"}`;
   els.orderTotal.textContent = formatCurrency(total);
+  if (els.orderCount && els.orderCount.textContent !== String(itemCount)) {
+    els.orderCount.textContent = String(itemCount);
+    els.orderCount.classList.remove("bump");
+    void els.orderCount.offsetWidth;
+    els.orderCount.classList.add("bump");
+  }
 }
 
 async function handleBuyBrownie() {
@@ -447,6 +538,7 @@ function normalizeSiteConfig(config) {
       name: String(saved.name || fallback.name).trim(),
       price: Number(saved.price ?? fallback.price) || 0,
       image: String(saved.image || fallback.image).trim(),
+      images: saved.images,
       description: String(saved.description || fallback.description).trim(),
       tag: String(saved.tag || fallback.tag).trim(),
       cardColor: saved.cardColor,
@@ -483,7 +575,8 @@ function normalizeSiteConfig(config) {
 
 function normalizeSiteProduct(product, fallback = null) {
   const name = String(product?.name || fallback?.name || "").trim();
-  const image = String(product?.image || fallback?.image || "").trim();
+  const images = normalizeProductImages(product?.image || fallback?.image, product?.images);
+  const image = images[0] || "";
   const description = String(product?.description || fallback?.description || "").trim();
   if (!name || !image || !description) return null;
   return {
@@ -491,12 +584,21 @@ function normalizeSiteProduct(product, fallback = null) {
     name,
     price: Number(product?.price ?? fallback?.price ?? 0) || 0,
     image,
+    images,
     description,
     tag: String(product?.tag || fallback?.tag || "Novo").trim(),
     cardColor: normalizeHexColor(product?.cardColor),
     active: product?.active !== false,
     custom: product?.custom === true || !fallback,
   };
+}
+
+// Fotos do brownie: a principal ("image") é sempre a primeira; sem repetidas nem vazias.
+function normalizeProductImages(mainImage, extraImages) {
+  const list = [mainImage, ...(Array.isArray(extraImages) ? extraImages : [])]
+    .map((value) => String(value || "").trim())
+    .filter(Boolean);
+  return [...new Set(list)];
 }
 
 // Aceita "#5f1d27" ou "5f1d27". Retorna "" quando vazio ou inválido (cor padrão).
@@ -703,6 +805,19 @@ async function uploadSiteImage(file) {
   return readImageAsDataUrl(file);
 }
 
+// Envia várias fotos em sequência, mostrando o progresso.
+async function uploadSiteImages(files) {
+  const paths = [];
+  for (const [index, file] of files.entries()) {
+    showSiteConfigStatus(
+      files.length > 1 ? `Enviando foto ${index + 1} de ${files.length}...` : "Enviando imagem...",
+      "saving",
+    );
+    paths.push(await uploadSiteImage(file));
+  }
+  return paths;
+}
+
 function readImageAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -749,7 +864,7 @@ function activateSection(target) {
 }
 
 function bindForms() {
-  els.productGrid.addEventListener("click", handleProductClick);
+  els.salesPage.addEventListener("click", handleProductClick);
   els.buyBrownie.addEventListener("click", handleBuyBrownie);
   els.openAdminLogin.addEventListener("click", openAdminArea);
   els.adminLoginForm.addEventListener("submit", handleAdminLogin);
@@ -768,6 +883,7 @@ function bindForms() {
   els.siteProductEditor.addEventListener("click", handleSiteProductMoveClick);
   els.siteProductEditor.addEventListener("input", handleSiteProductColorPicker);
   els.siteProductEditor.addEventListener("click", handleSiteProductColorReset);
+  els.siteProductEditor.addEventListener("click", handleSiteGalleryAction);
   els.upcomingProductForm.addEventListener("submit", handleUpcomingProductSubmit);
   els.addRecipeItem.addEventListener("click", () => appendRecipeItem());
   els.monthFilter.addEventListener("change", handleMonthFilterChange);
@@ -1578,14 +1694,31 @@ function renderSiteConfigEditor() {
           Descrição
           <input data-site-field="description" value="${escapeAttribute(product.description)}" />
         </label>
+        <div class="full site-gallery-field">
+          <span class="site-gallery-label">Fotos do brownie <small>(${product.images.length} ${product.images.length === 1 ? "foto" : "fotos"}${product.images.length > 1 ? " · passam sozinhas a cada 3s no site" : ""})</small></span>
+          <div class="site-gallery">
+            ${product.images.map((image, imageIndex) => `
+              <figure class="site-gallery-item${imageIndex === 0 ? " is-main" : ""}" data-image-index="${imageIndex}">
+                <img src="${escapeAttribute(image)}" alt="Foto ${imageIndex + 1} de ${escapeAttribute(product.name)}" onerror="this.onerror=null; this.src='${escapeAttribute(getProductFallbackImage(product))}';" />
+                <figcaption>${imageIndex === 0 ? "★ Principal" : `Foto ${imageIndex + 1}`}</figcaption>
+                <div class="site-gallery-actions">
+                  ${imageIndex > 0 ? `<button type="button" data-gallery-action="main" title="Tornar principal" aria-label="Tornar foto ${imageIndex + 1} a principal">★</button>` : ""}
+                  ${imageIndex > 0 ? `<button type="button" data-gallery-action="left" title="Mover para trás" aria-label="Mover foto ${imageIndex + 1} para trás">←</button>` : ""}
+                  ${imageIndex < product.images.length - 1 ? `<button type="button" data-gallery-action="right" title="Mover para frente" aria-label="Mover foto ${imageIndex + 1} para frente">→</button>` : ""}
+                  <button type="button" class="danger" data-gallery-action="remove" title="Remover foto" aria-label="Remover foto ${imageIndex + 1}"${product.images.length === 1 ? " disabled" : ""}>✕</button>
+                </div>
+              </figure>
+            `).join("")}
+          </div>
+          <label class="site-gallery-upload">
+            Adicionar fotos
+            <input type="file" accept="image/png,image/jpeg,image/webp" multiple data-site-image-upload />
+            <span class="field-hint">Pode escolher várias de uma vez. A foto com ★ é a principal (aparece primeiro).</span>
+          </label>
+        </div>
         <label class="full">
-          Imagem
+          Foto principal (caminho ou URL)
           <input data-site-field="image" value="${escapeAttribute(product.image)}" />
-        </label>
-        <label class="full">
-          Trocar imagem
-          <input type="file" accept="image/png,image/jpeg,image/webp" data-site-image-upload />
-          <span class="field-hint">Envie uma nova foto para atualizar este brownie automaticamente.</span>
         </label>
         ${product.custom ? `
           <div class="full actions">
@@ -1656,13 +1789,13 @@ async function handleSiteProductSubmit(event) {
   const stopLoading = startButtonLoading(event.submitter, "Adicionando...");
   const data = new FormData(event.currentTarget);
   const config = getSiteConfig();
-  let image = String(data.get("image") || "").trim();
+  const typedImage = String(data.get("image") || "").trim();
+  let uploadedImages = [];
 
   try {
-    const file = form.imageFile?.files?.[0];
-    if (file) {
-      showSiteConfigStatus("Enviando imagem...", "saving");
-      image = await uploadSiteImage(file);
+    const files = Array.from(form.imageFile?.files || []);
+    if (files.length > 0) {
+      uploadedImages = await uploadSiteImages(files);
     }
   } catch {
     stopLoading();
@@ -1670,12 +1803,14 @@ async function handleSiteProductSubmit(event) {
     return;
   }
 
+  const allImages = normalizeProductImages(uploadedImages[0] || typedImage, [...uploadedImages, typedImage]);
   const product = normalizeSiteProduct({
     id: createProductId(data.get("name"), config.products),
     name: data.get("name"),
     price: data.get("price"),
     tag: data.get("tag") || "Novo",
-    image,
+    image: allImages[0] || "",
+    images: allImages,
     description: data.get("description"),
     active: true,
     custom: true,
@@ -1703,6 +1838,24 @@ function handleSiteProductInput(event) {
   const card = event.target.closest("[data-product-id]");
   const productId = card?.dataset.productId;
   const config = getSiteConfig();
+
+  // Foto principal por caminho/URL: só grava ao sair do campo e nunca vazia,
+  // trocando apenas a primeira foto da lista (as outras continuam).
+  if (field === "image") {
+    const value = event.target.value.trim();
+    if (event.type !== "change" || !value) return;
+    state.siteConfig = {
+      ...config,
+      products: config.products.map((product) => {
+        if (product.id !== productId) return product;
+        const images = normalizeProductImages(value, product.images.slice(1));
+        return { ...product, image: images[0], images };
+      }),
+    };
+    saveSiteConfig({ immediate: true });
+    return;
+  }
+
   const products = config.products.map((product) => {
     if (product.id !== productId) return product;
     const value = event.target.value;
@@ -1723,6 +1876,43 @@ function handleSiteProductInput(event) {
     if (color) control.querySelector("[data-site-color-picker]").value = color;
     control.querySelector("[data-site-color-reset]").disabled = !color;
   }
+}
+
+async function handleSiteGalleryAction(event) {
+  const button = event.target.closest("[data-gallery-action]");
+  if (!button || button.disabled) return;
+  const productId = button.closest("[data-product-id]")?.dataset.productId;
+  const index = Number(button.closest("[data-image-index]")?.dataset.imageIndex);
+  const action = button.dataset.galleryAction;
+  const config = getSiteConfig();
+  const product = config.products.find((item) => item.id === productId);
+  if (!product || Number.isNaN(index) || !product.images[index]) return;
+
+  if (action === "remove") {
+    if (product.images.length <= 1) return;
+    if (!window.confirm("Remover esta foto do brownie?")) return;
+  }
+
+  const images = [...product.images];
+  if (action === "remove") {
+    images.splice(index, 1);
+  } else if (action === "main") {
+    images.unshift(...images.splice(index, 1));
+  } else if (action === "left" && index > 0) {
+    [images[index - 1], images[index]] = [images[index], images[index - 1]];
+  } else if (action === "right" && index < images.length - 1) {
+    [images[index + 1], images[index]] = [images[index], images[index + 1]];
+  } else {
+    return;
+  }
+
+  state.siteConfig = {
+    ...config,
+    products: config.products.map((item) => (item.id === productId ? { ...item, image: images[0], images } : item)),
+  };
+  const saved = await saveSiteConfig({ immediate: true });
+  const messages = { remove: "Foto removida.", main: "Foto principal atualizada.", left: "Ordem das fotos atualizada.", right: "Ordem das fotos atualizada." };
+  showSiteConfigStatus(saved ? messages[action] : "Não foi possível salvar agora.", saved ? "success" : "error");
 }
 
 function handleSiteProductColorPicker(event) {
@@ -1787,18 +1977,21 @@ async function handleSiteProductImageUpload(event) {
   const productId = card?.dataset.productId;
   if (!productId) return;
 
+  const files = Array.from(input.files);
   input.disabled = true;
-  showSiteConfigStatus("Enviando imagem...", "saving");
 
   try {
-    const image = await uploadSiteImage(input.files[0]);
+    const newImages = await uploadSiteImages(files);
     const config = getSiteConfig();
-    const products = config.products.map((product) =>
-      product.id === productId ? { ...product, image } : product,
-    );
+    const products = config.products.map((product) => {
+      if (product.id !== productId) return product;
+      const images = normalizeProductImages(product.image, [...product.images, ...newImages]);
+      return { ...product, image: images[0], images };
+    });
     state.siteConfig = { ...config, products };
     const saved = await saveSiteConfig({ immediate: true });
-    showSiteConfigStatus(saved ? "Imagem atualizada com sucesso." : "Imagem enviada, mas não foi possível salvar no servidor.", saved ? "success" : "error");
+    const doneText = files.length > 1 ? `${files.length} fotos adicionadas.` : "Foto adicionada.";
+    showSiteConfigStatus(saved ? doneText : "Fotos enviadas, mas não foi possível salvar no servidor.", saved ? "success" : "error");
   } catch {
     showSiteConfigStatus("Não foi possível enviar a imagem. Tente outra foto.", "error");
   } finally {

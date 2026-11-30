@@ -9,70 +9,82 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;700&family=Inter:wght@400;500;600;700&family=Luckiest+Guy&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;700&family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;600;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261129-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261130-1" />
   </head>
   <body>
     <section id="sales-page" class="sales-page">
-      <header class="sales-header">
-        <p class="sales-mantra" aria-label="A cura dos seus dias ruins">A cura dos seus dias ruins</p>
+      <header class="sp-top" id="top">
+        <div class="sp-wrap">
+          <nav class="sp-nav" aria-label="Brownie da Keise">
+            <a class="sp-logo" href="#top" aria-label="Brownie da Keise"></a>
+            <a class="sp-pill" href="https://www.instagram.com/browniedakeise/" target="_blank" rel="noopener">Instagram ↗</a>
+          </nav>
+          <div class="sp-hero">
+            <div class="sp-hero-copy">
+              <p class="sp-eyebrow">Browneria artesanal</p>
+              <h1 class="sp-title">A cura dos seus <span class="sp-hl">dias ruins</span></h1>
+              <p id="sales-hero-title" class="sp-lead">Brownies intensos, molhadinhos e feitos para pedir de novo.</p>
+            </div>
+            <div class="sp-stack" aria-label="Fotos dos brownies">
+              <div id="hero-photo-a" class="sp-photo sp-photo-a"></div>
+              <div id="hero-photo-b" class="sp-photo sp-photo-b"></div>
+              <div class="sp-sticker" aria-hidden="true">feito<br />à mão<br />★</div>
+            </div>
+          </div>
+        </div>
       </header>
 
-      <main class="sales-main">
-        <section class="sales-hero" id="top">
-          <div class="sales-hero-copy">
-            <div>
-              <p class="eyebrow">Browneria artesanal</p>
-              <h1 id="sales-hero-title">Brownies intensos, molhadinhos e feitos para pedir de novo.</h1>
-            </div>
-            <a class="sales-hero-action" href="#cardapio">Ver cardápio</a>
-          </div>
-          <div class="sales-carousel" aria-label="Fotos dos brownies">
-            <div id="sales-carousel-track" class="sales-carousel-track">
-              <img src="./assets/produtos/tradicional-hero.png" alt="Brownies tradicionais sobre tábua" />
-              <img src="./assets/produtos/brookies.png" alt="Brownie Brookies" />
-              <img src="./assets/produtos/doce-de-leite-coco.png" alt="Brownie de doce de leite com coco" />
-              <img src="./assets/produtos/mix-castanhas.png" alt="Brownie mix de castanhas" />
-            </div>
+      <div class="sp-marquee" aria-hidden="true">
+        <div>molhadinho ✦ intenso ✦ artesanal ✦ chocolatudo ✦ feito com amor ✦ molhadinho ✦ intenso ✦ artesanal ✦ chocolatudo ✦ feito com amor ✦ molhadinho ✦ intenso ✦ artesanal ✦ chocolatudo ✦ feito com amor ✦ molhadinho ✦ intenso ✦ artesanal ✦ chocolatudo ✦ feito com amor ✦ </div>
+      </div>
+
+      <main class="sp-layers" id="cardapio">
+        <section id="featured-section" class="sp-layer sp-l1" hidden>
+          <div class="sp-in">
+            <p class="sp-eyebrow">01 · Destaque do mês</p>
+            <div id="featured-product" class="sp-feat"></div>
           </div>
         </section>
 
-        <section class="sales-menu" id="cardapio">
-          <div class="sales-section-title">
-            <p class="eyebrow">Cardápio</p>
-            <h2>Escolha seus brownies</h2>
-            <p>Preços finais por unidade. Selecione as quantidades e finalize seu pedido pelo WhatsApp.</p>
+        <section class="sp-layer sp-l2">
+          <div class="sp-in">
+            <p id="menu-eyebrow" class="sp-eyebrow">Cardápio</p>
+            <h2 class="sp-h2">Escolha seus <i>brownies</i></h2>
+            <p class="sp-sub">Preço final por unidade. Monte seu pedido e finalize pelo WhatsApp.</p>
+            <div id="product-grid" class="sp-menu"></div>
+            <div id="upcoming-products" class="sp-upcoming" hidden></div>
           </div>
-
-          <div id="featured-product" class="featured-product" hidden></div>
-          <div id="upcoming-products" class="upcoming-products" hidden></div>
-          <div id="product-grid" class="product-grid"></div>
         </section>
 
-        <aside class="order-card" aria-label="Resumo do pedido">
-          <div>
-            <span>Seu pedido</span>
-            <strong id="order-summary">Nenhum brownie selecionado</strong>
+        <footer class="sp-layer sp-l3">
+          <div class="sp-in">
+            <a class="sp-logo sp-logo-footer" href="#top" aria-label="Brownie da Keise"></a>
+            <div class="sp-facts">
+              <div><b>100%</b><span>Artesanal. Produção limitada.</span></div>
+              <div><b>Úmido</b><span>Casquinha fina e crocante, meio cremoso.</span></div>
+              <div><b>Fresco</b><span>Garantindo a melhor experiência.</span></div>
+            </div>
+            <a class="sp-ig" href="https://www.instagram.com/browniedakeise/" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
+              @browniedakeise
+            </a>
+            <p class="sp-dev">desenvolvido por <a href="https://www.instagram.com/guedesyc/" target="_blank" rel="noopener">Yago Guedes</a></p>
+            <button id="open-admin-login" class="sp-admin" type="button">Acesso admin</button>
           </div>
-          <div class="order-actions">
-            <strong id="order-total">R$ 0,00</strong>
-            <button id="buy-brownie" class="buy-button" type="button">Comprar meu brownie!</button>
-          </div>
-        </aside>
-
-        <footer class="sales-footer">
-          <a class="footer-brand" href="#top" aria-label="Brownie da Keise">
-            <img src="./assets/logo-full-brown.png" alt="Brownie da Keise" />
-          </a>
-          <div class="sales-social-links">
-            <a href="https://www.instagram.com/browniedakeise/" target="_blank" rel="noopener">Instagram da Brownie da Keise</a>
-            <a href="https://www.instagram.com/yg.systems/" target="_blank" rel="noopener">Desenvolvido por YG Systems</a>
-          </div>
-          <button id="open-admin-login" class="admin-access-button" type="button">Acesso admin</button>
         </footer>
       </main>
+
+      <aside class="sp-cart" aria-label="Resumo do pedido">
+        <span id="order-count" class="sp-cart-count">0</span>
+        <div class="sp-cart-info">
+          <small id="order-summary">Seu pedido</small>
+          <strong id="order-total">R$ 0,00</strong>
+        </div>
+        <button id="buy-brownie" class="sp-cart-button" type="button">Comprar meu brownie</button>
+      </aside>
     </section>
 
     <section id="admin-login" class="login-screen" hidden>
@@ -522,9 +534,9 @@
                   <input name="tag" placeholder="Ex.: Novo" />
                 </label>
                 <label>
-                  Imagem
-                  <input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" />
-                  <span class="field-hint">Escolha uma foto do computador para enviar automaticamente.</span>
+                  Fotos
+                  <input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+                  <span class="field-hint">Pode escolher várias fotos. A primeira será a principal; as outras passam no site a cada 3s.</span>
                 </label>
                 <label>
                   Caminho ou URL
@@ -580,6 +592,6 @@
       </div>
     </template>
 
-    <script src="./app.js?v=20261129-2"></script>
+    <script src="./app.js?v=20261130-1"></script>
   </body>
 </html>
