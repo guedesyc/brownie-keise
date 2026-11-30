@@ -51,6 +51,7 @@ body {
   --sp-line: rgba(95, 29, 39, 0.14);
   --sp-serif: "Instrument Serif", Georgia, serif;
   --sp-sans: "Manrope", system-ui, sans-serif;
+  --sp-drip-reach: 156px;
   min-height: 100vh;
   padding-bottom: 108px;
   overflow-x: hidden;
@@ -110,19 +111,70 @@ body {
   color: var(--sp-paper);
 }
 
-.sp-top::after {
-  content: "";
+/* Calda escorrendo do topo */
+.sp-drips {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -38px;
-  height: 40px;
+  top: 100%;
+  height: 0;
+  pointer-events: none;
+}
+
+.sp-drips span {
+  --r: calc(var(--w) * 0.75);
+  position: absolute;
+  top: -1px;
+  left: var(--x);
+  width: var(--w);
+  height: var(--h, 40px);
+  border-radius: 0 0 999px 999px;
+  background: var(--sp-choco2);
+  transform: translateX(-50%);
+  transform-origin: top center;
+  animation: spDrip var(--t, 6s) ease-in-out infinite alternate;
+}
+
+/* Base do fio: curva suave que "sai" do topo (sem cantos retos) */
+.sp-drips span::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(var(--w) + var(--r) * 2);
+  height: var(--r);
   background:
-    radial-gradient(circle at 10% 0, var(--sp-choco2) 18px, transparent 19px),
-    radial-gradient(circle at 30% 0, var(--sp-choco2) 28px, transparent 29px),
-    radial-gradient(circle at 52% 0, var(--sp-choco2) 14px, transparent 15px),
-    radial-gradient(circle at 70% 0, var(--sp-choco2) 32px, transparent 33px),
-    radial-gradient(circle at 92% 0, var(--sp-choco2) 20px, transparent 21px);
+    radial-gradient(circle at 0 100%, transparent var(--r), var(--sp-choco2) calc(var(--r) + 0.5px)) left / 50% 100% no-repeat,
+    radial-gradient(circle at 100% 100%, transparent var(--r), var(--sp-choco2) calc(var(--r) + 0.5px)) right / 50% 100% no-repeat;
+  transform: translateX(-50%);
+}
+
+/* Gota na ponta: um pouco mais cheia que o fio */
+.sp-drips span::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--w) * -0.1);
+  width: calc(var(--w) * 1.22);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--sp-choco2);
+  transform: translateX(-50%);
+}
+
+/* Gotas longas: atravessam a faixa laranja e terminam dentro da camada do destaque */
+.sp-drips span.is-long {
+  height: var(--sp-drip-reach);
+}
+
+@keyframes spDrip {
+  from {
+    transform: translateX(-50%) scaleY(0.93);
+  }
+
+  to {
+    transform: translateX(-50%) scaleY(1.03);
+  }
 }
 
 .sp-nav {
@@ -241,6 +293,8 @@ body {
 }
 
 .sp-marquee {
+  position: relative;
+  z-index: 2;
   margin-top: 58px;
   padding: 10px 0;
   overflow: hidden;
@@ -249,6 +303,7 @@ body {
   font-family: var(--sp-serif);
   font-size: 26px;
   font-style: italic;
+  line-height: 34px;
   white-space: nowrap;
   transform: rotate(-1.5deg);
 }
@@ -313,6 +368,8 @@ body {
 
 /* ---------- Camadas ---------- */
 .sp-layers {
+  position: relative;
+  z-index: 3;
   margin-top: 40px;
 }
 
@@ -811,6 +868,14 @@ body {
   transform: translateY(-1px);
 }
 
+/* Celular: menos gotas largas para a calda não ficar pesada */
+@media (max-width: 520px) {
+  .sp-drips span:nth-child(3),
+  .sp-drips span:nth-child(7) {
+    display: none;
+  }
+}
+
 @media (max-width: 360px) {
   .sp-cart-button {
     padding: 13px 12px;
@@ -883,7 +948,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .sp-marquee div,
-  .sp-sticker {
+  .sp-sticker,
+  .sp-drips span {
     animation: none;
   }
 }
